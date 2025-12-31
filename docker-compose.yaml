@@ -1,0 +1,13 @@
+version: '3'
+
+services:
+  products-database:
+    container_name: products-database
+    image: postgres:13.5
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_DB: products
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      
