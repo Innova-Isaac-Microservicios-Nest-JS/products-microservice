@@ -25,11 +25,25 @@ export class ProductsController {
 
   @MessagePattern('products.update')
   update(@Payload() updateProductDto: UpdateProductDto) {
-    return this.productsService.update(updateProductDto.id, updateProductDto);
+    return this.productsService.update(
+      /*updateProductDto.id, */ updateProductDto,
+    );
   }
 
   @MessagePattern('products.remove')
   remove(@Payload() id: string) {
     return this.productsService.remove(id);
+  }
+
+  @MessagePattern('products.validateProductsIds')
+  validateProductsId(@Payload() productsIds: string[]) {
+    return this.productsService.validateProductsIds(productsIds);
+  }
+
+  @MessagePattern('products.updateProductsStock')
+  updateProductsStock(
+    @Payload() productItems: { productId: string; quantity: number }[],
+  ) {
+    return this.productsService.updateProductsStock(productItems);
   }
 }

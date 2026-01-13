@@ -115,9 +115,9 @@ export class ProductsService {
     }
   }
 
-  async update(id: string, updateProductDto: UpdateProductDto) {
+  async update(updateProductDto: UpdateProductDto) {
     try {
-      await this.findOne(id);
+      await this.findOne(updateProductDto.id);
 
       // Si updateProductDto.name existe, regenerar el slug
       const dataToUpdate = { ...updateProductDto };
@@ -131,13 +131,13 @@ export class ProductsService {
 
       await this.prismaService.product.update({
         where: {
-          id: id,
+          id: updateProductDto.id,
         },
         data: dataToUpdate,
       });
 
       return {
-        message: `Producto con el id: ${id} actualizado correctamente`,
+        message: `Producto con el id: ${updateProductDto.id} actualizado correctamente`,
       };
     } catch (error) {
       // Si ya es un RpcException (del findOne), la relanzamos
@@ -222,5 +222,121 @@ export class ProductsService {
         message: 'Error al eliminar el producto',
       });
     }
+  }
+
+  async validateProductsIds(productsIds: string[]) {
+    const ids = Array.from(new Set(productsIds));
+
+    const products = await this.prismaService.product.findMany({
+      where: {
+        id: {
+          in: ids,
+        },
+      },
+    });
+
+    if (productsIds.length !== products.length) {
+      throw new RpcException({
+        statusCode: 400,
+        message: `Algunos productos no existen
+        \n${
+          products.length > 0
+            ? `Productos existentes:
+              ${products
+                .map((p, i) => {
+                  return `\n${i}. ${p.name} (Id: ${p.id})`;
+                })
+                .join()}`
+            : ''
+        }`,
+      });
+    }
+
+    return products;
+  }
+
+  async updateProductsStock(
+    orderItems: { productId: string; quantity: number }[],
+  ) {
+    const productsIds = orderItems.map((item) => item.productId);
+    const ids = Array.from(new Set(productsIds));
+
+    const products = await this.prismaService.product.findMany({
+      where: {
+        id: {
+          in: ids,
+        },
+      },
+    });
+
+    // Crear un Map para búsqueda rápida por ID
+    const productsMap = new Map(products.map((p) => [p.id, p]));
+
+    // products.map((product, index) => {
+    //   if (product.stock < orderItems[index].quantity) {
+    //     throw new RpcException({
+    //       statusCode: 400,
+    //       message: `No hay suficiente stock del producto ${product.name}`,
+    //     });
+    //   }
+    // });
+
+    for (const item of orderItems) {
+      const product = productsMap.get(item.productId);
+
+      if (!product) {
+        throw new RpcException({
+          statusCode: 400,
+          message: `Producto con ID ${item.productId} no encontrado`,
+        });
+      }
+
+      if (product.stock < item.quantity) {
+        throw new RpcException({
+          statusCode: 400,
+          message: `No hay suficiente stock del producto ${product.name}`,
+        });
+      }
+    }
+
+    // products.map(async (product, index) => {
+    //   const newStock = product.stock - orderItems[index].quantity;
+
+    //   await this.prismaService.product.update({
+    //     where: {
+    //       id: product.id,
+    //     },
+    //     data: {
+    //       stock: newStock,
+    //     },
+    //   });
+    // });
+
+    // Actualizar stock
+    const updatePromises = orderItems.map(async (item) => {
+      const product = productsMap.get(item.productId);
+
+      if (!product) {
+        throw new RpcException({
+          statusCode: 400,
+          message: `Producto con ID ${item.productId} no encontrado`,
+        });
+      }
+
+      const newStock = product.stock - item.quantity;
+
+      return this.prismaService.product.update({
+        where: {
+          id: item.productId,
+        },
+        data: {
+          stock: newStock,
+        },
+      });
+    });
+
+    await Promise.all(updatePromises);
+
+    return true;
   }
 }
